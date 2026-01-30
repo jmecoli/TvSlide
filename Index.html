@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diaporama TV</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        #slideshow-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .media-item {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+            position: absolute;
+        }
+
+        .media-item.active {
+            opacity: 1;
+            z-index: 1;
+        }
+
+        #controls {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(to top, rgba(0,0,0,0.9), transparent);
+            padding: 2rem;
+            z-index: 10;
+        }
+
+        .controls-wrapper {
+            max-width: 800px;
+            margin: 0 auto;
+            color: white;
+        }
+
+        .progress-bar {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 1rem;
+        }
+
+        .progress-segment {
+            height: 4px;
+            flex: 1;
+            background: rgba(255,255,255,0.3);
+            border-radius: 2px;
+            transition: background 0.3s;
+        }
+
+        .progress-segment.active {
+            background: white;
+        }
+
+        .info-text {
+            text-align: center;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+
+        .button-group {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        button {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: rgba(255,255,255,0.3);
+        }
+
+        button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .settings {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 1rem;
+            font-size: 0.9rem;
+        }
+
+        input[type="number"] {
+            width: 60px;
+            padding: 0.5rem;
+            background: rgba(255,255,255,0.2);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white;
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div id="slideshow-container"></div>
+
+    <div id="controls">
+        <div class="controls-wrapper">
+            <div class="progress-bar" id="progress-bar"></div>
+            <div class="info-text" id="info-text">Chargement...</div>
+            
+            <div class="button-group">
+                <button onclick="previous()">◀ Précédent</button>
+                <button onclick="togglePlay()" id="play-btn">▶ Lecture</button>
+                <button onclick="next()">Suivant ▶</button>
+            </div>
+
+            <div class="settings">
+                <label>
+                    Durée des images:
+                    <input type="number" id="duration" value="5" min="1" max="30">
+                    secondes
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration des médias
+        const mediaList = [
+            {
+                type: 'image',
+                url: 'https://raw.githubusercontent.com/jmecoli/arcraidersimages/main/images/348px-ARC_Powercell.png.webp',
+                name: 'ARC Powercell'
+            },
+            {
+                type: 'image',
+                url: 'https://raw.githubusercontent.com/jmecoli/arcraidersimages/main/images/348px-Magnet.png.webp',
+                name: 'Magnet'
+            }
+            // Ajoutez vos autres images et vidéos ici
+            // Format pour vidéo:
+            // {
+            //     type: 'video',
+            //     url: 'https://raw.githubusercontent.com/...',
+            //     name: 'Ma vidéo'
+            // }
+        ];
+
+        let currentIndex = 0;
+        let isPlaying = false;
+        let timer = null;
+        const container = document.getElementById('slideshow-container');
+        const progressBar = document.getElementById('progress-bar');
+        const infoText = document.getElementById('info-text');
+        const playBtn = document.getElementById('play-btn');
+
+        // Créer les éléments média
+        function initMedia() {
+            container.innerHTML = '';
+            progressBar.innerHTML = '';
+
+            mediaList.forEach((media, index) => {
+                // Créer élément média
+                let element;
+                if (media.type === 'image') {
+                    element = document.createElement('img');
+                    element.src = media.url;
+                    element.alt = media.name;
+                } else {
+                    element = document.createElement('video');
+                    element.src = media.url;
+                    element.playsInline = true;
+                    element.addEventListener('ended', () => {
+                        if (isPlaying) next();
+                    });
+                }
+                
+                element.className = 'media-item';
+                if (index === 0) element.classList.add('active');
+                container.appendChild(element);
+
+                // Créer segment de progression
+                const segment = document.createElement('div');
+                segment.className = 'progress-segment';
+                if (index === 0) segment.classList.add('active');
+                progressBar.appendChild(segment);
+            });
+
+            updateInfo();
+        }
+
+        function updateInfo() {
+            const current = mediaList[currentIndex];
+            infoText.textContent = `${currentIndex + 1} / ${mediaList.length} - ${current.name}`;
+        }
+
+        function showMedia(index) {
+            const items = document.querySelectorAll('.media-item');
+            const segments = document.querySelectorAll('.progress-segment');
+
+            items.forEach((item, i) => {
+                if (i === index) {
+                    item.classList.add('active');
+                    if (item.tagName === 'VIDEO' && isPlaying) {
+                        item.play();
+                    }
+                } else {
+                    item.classList.remove('active');
+                    if (item.tagName === 'VIDEO') {
+                        item.pause();
+                        item.currentTime = 0;
+                    }
+                }
+            });
+
+            segments.forEach((seg, i) => {
+                seg.classList.toggle('active', i === index);
+            });
+
+            updateInfo();
+        }
+
+        function next() {
+            currentIndex = (currentIndex + 1) % mediaList.length;
+            showMedia(currentIndex);
+            if (isPlaying) scheduleNext();
+        }
+
+        function previous() {
+            currentIndex = (currentIndex - 1 + mediaList.length) % mediaList.length;
+            showMedia(currentIndex);
+            if (isPlaying) scheduleNext();
+        }
+
+        function scheduleNext() {
+            if (timer) clearTimeout(timer);
+            
+            const current = mediaList[currentIndex];
+            if (current.type === 'image') {
+                const duration = parseInt(document.getElementById('duration').value) * 1000;
+                timer = setTimeout(next, duration);
+            }
+            // Pour les vidéos, l'événement 'ended' gère la transition
+        }
+
+        function togglePlay() {
+            isPlaying = !isPlaying;
+            playBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Lecture';
+
+            const currentItem = document.querySelectorAll('.media-item')[currentIndex];
+            if (currentItem.tagName === 'VIDEO') {
+                if (isPlaying) {
+                    currentItem.play();
+                } else {
+                    currentItem.pause();
+                }
+            }
+
+            if (isPlaying) {
+                scheduleNext();
+            } else {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        // Initialisation
+        initMedia();
+    </script>
+</body>
+</html>
